@@ -185,6 +185,28 @@ request.getSession().setAttribute("user", user);
 
 `parseJwtToken()` verifies the signature and the expiration of the token with the certificate, and throws `AuthException` when the token is invalid.
 
+### Verify the MCP gateway identity token
+
+When an MCP server in Casdoor has an identity header configured (e.g. `X-Casdoor-Identity`), the Casdoor MCP gateway attaches a short-lived JWT describing the caller to every request it forwards. Verify it with the certificate of the MCP server's application, and pass the MCP server's URL as the audience:
+
+```java
+McpIdentityClaims claims;
+try {
+    claims = authService.parseMcpIdentityToken(request.getHeader("X-Casdoor-Identity"), "https://mcp.example.com/mcp");
+} catch (AuthException e) {
+    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, e.getMessage());
+    return;
+}
+
+System.out.println(claims.sub + " " + claims.tool + " " + claims.traceId);
+System.out.println(claims.groups + " " + claims.roles);
+if (claims.act != null) {
+    System.out.println("acting agent: " + claims.act.agent + " (" + claims.act.clientId + ")");
+}
+```
+
+A leading `Bearer ` is accepted, so the value of an `Authorization` header can be passed as is. It throws `AuthException` if the signature is invalid, the token has expired, its `tokenType` is not `mcp-identity`, or the audience doesn't match.
+
 ### Password Grant, Impersonation and Token Refresh
 
 ```java
@@ -381,7 +403,7 @@ mfaService.delete("my-organization", "alice");
 
 | Service                  | Methods                                                                                                                       |
 |--------------------------|-------------------------------------------------------------------------------------------------------------------------------|
-| **AuthService**          | `getOAuthToken`, `getOAuthTokenByPassword`, `impersonateUser`, `refreshOAuthToken`, `parseJwtToken`, `getSigninUrl`, `getSignupUrl`, `getUserProfileUrl`, `getMyProfileUrl`, `getLogoutUrl`, `logout`, `logoutCurrentSession` |
+| **AuthService**          | `getOAuthToken`, `getOAuthTokenByPassword`, `impersonateUser`, `refreshOAuthToken`, `parseJwtToken`, `parseMcpIdentityToken`, `getSigninUrl`, `getSignupUrl`, `getUserProfileUrl`, `getMyProfileUrl`, `getLogoutUrl`, `logout`, `logoutCurrentSession` |
 | **UserService**          | CRUD + pagination, `getAccount`, `getUserByEmail`, `getUserByPhone`, `getUserByUserId`, `getSortedUsers`, `getGlobalUsers`, `getUserCount`, `updateUserForColumns`, `updateUserById`, `updateUserByUserId`, `checkUserPassword` |
 | **AccountService**       | `setPassword`, `getAccount`                                                                                                   |
 | **OrganizationService**  | CRUD, `getOrganizationNames`                                                                                                  |

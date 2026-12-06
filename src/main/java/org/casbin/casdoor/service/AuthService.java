@@ -32,6 +32,7 @@ import org.apache.oltu.oauth2.common.exception.OAuthProblemException;
 import org.apache.oltu.oauth2.common.exception.OAuthSystemException;
 import org.apache.oltu.oauth2.common.message.types.GrantType;
 import org.casbin.casdoor.config.Config;
+import org.casbin.casdoor.entity.McpIdentityClaims;
 import org.casbin.casdoor.entity.OAuthToken;
 import org.casbin.casdoor.entity.User;
 import org.casbin.casdoor.exception.AuthException;
@@ -134,6 +135,76 @@ public class AuthService extends Service {
     }
 
     public User parseJwtToken(String token) {
+        SignedJWT parseJwt = verifyJwtToken(token);
+
+        // read "access_token" from payload and convert to CasdoorUser
+        try {
+            JWTClaimsSet claimsSet = parseJwt.getJWTClaimsSet();
+            String userJson = claimsSet == null ? null : claimsSet.toString();
+
+            if (userJson == null || userJson.isEmpty()) {
+                throw new AuthException("Cannot get claims from JWT payload");
+            }
+
+            // check if the token has expired
+            Date expireTime = claimsSet.getExpirationTime();
+            if (expireTime.before(new Date())) {
+                throw new AuthException("The token has expired");
+            }
+
+            return objectMapper.readValue(userJson, User.class);
+        } catch (JsonProcessingException | java.text.ParseException e) {
+            throw new AuthException("Cannot convert claims to User", e);
+        }
+    }
+
+    /**
+     * Verifies the identity token that the Casdoor MCP gateway attaches to the requests it forwards to an MCP server.
+     * @param token the identity token, a leading "Bearer " is accepted
+     * @param audience the MCP server's URL, the token's audiences must contain it if it's not empty
+     * @return the claims of the token
+     */
+    public McpIdentityClaims parseMcpIdentityToken(String token, String audience) {
+        if (token == null) {
+            throw new AuthException("The token should not be empty.");
+        }
+        token = token.trim();
+        if (token.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            token = token.substring(7).trim();
+        }
+
+        SignedJWT parseJwt = verifyJwtToken(token);
+        try {
+            JWTClaimsSet claimsSet = parseJwt.getJWTClaimsSet();
+            if (claimsSet == null) {
+                throw new AuthException("Cannot get claims from JWT payload");
+            }
+
+            Date now = new Date();
+            Date expireTime = claimsSet.getExpirationTime();
+            if (expireTime == null || expireTime.before(now)) {
+                throw new AuthException("The token has expired");
+            }
+            Date notBeforeTime = claimsSet.getNotBeforeTime();
+            if (notBeforeTime != null && notBeforeTime.after(now)) {
+                throw new AuthException("The token is not valid yet");
+            }
+
+            String tokenType = claimsSet.getStringClaim("tokenType");
+            if (!"mcp-identity".equals(tokenType)) {
+                throw new AuthException(String.format("Invalid token type: %s, expected: mcp-identity", tokenType));
+            }
+            if (audience != null && !audience.isEmpty() && (claimsSet.getAudience() == null || !claimsSet.getAudience().contains(audience))) {
+                throw new AuthException(String.format("The token is not issued for the audience: %s", audience));
+            }
+
+            return objectMapper.readValue(claimsSet.toString(), McpIdentityClaims.class);
+        } catch (JsonProcessingException | java.text.ParseException e) {
+            throw new AuthException("Cannot convert claims to McpIdentityClaims", e);
+        }
+    }
+
+    private SignedJWT verifyJwtToken(String token) {
         // parse jwt token
         SignedJWT parseJwt = null;
         try {
@@ -168,26 +239,7 @@ public class AuthService extends Service {
         } catch (CertificateException | JOSEException e) {
             throw new AuthException("Cannot verify signature.", e);
         }
-
-        // read "access_token" from payload and convert to CasdoorUser
-        try {
-            JWTClaimsSet claimsSet = parseJwt.getJWTClaimsSet();
-            String userJson = claimsSet == null ? null : claimsSet.toString();
-
-            if (userJson == null || userJson.isEmpty()) {
-                throw new AuthException("Cannot get claims from JWT payload");
-            }
-
-            // check if the token has expired
-            Date expireTime = claimsSet.getExpirationTime();
-            if (expireTime.before(new Date())) {
-                throw new AuthException("The token has expired");
-            }
-
-            return objectMapper.readValue(userJson, User.class);
-        } catch (JsonProcessingException | java.text.ParseException e) {
-            throw new AuthException("Cannot convert claims to User", e);
-        }
+        return parseJwt;
     }
 
     public String getSigninUrl(String redirectUrl) {
