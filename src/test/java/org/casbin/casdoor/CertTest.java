@@ -37,7 +37,7 @@ public class CertTest {
 
         // Add a new object
         Cert cert = new Cert(
-                "admin",
+                TestDefaultConfig.TEST_CASDOOR_ORGANIZATION,
                 name,
                 LocalDateTime.now().format(DateTimeFormatter.ISO_DATE_TIME),
                 name,
