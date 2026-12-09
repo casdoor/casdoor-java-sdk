@@ -56,7 +56,7 @@ The SDK has the same features as [casdoor-go-sdk](https://github.com/casdoor/cas
 ## ✨ Features
 
 - **OAuth 2.0 Authentication**: authorization code, password and refresh token grants, token introspection, SSO logout, OIDC logout URL
-- **JWT Verification**: verify the tokens signed by Casdoor (RSA and EC algorithms)
+- **JWT Verification**: verify the tokens signed by Casdoor (RS256, RS384, RS512, ES256, ES384, ES512, and the post-quantum ML-DSA-44, ML-DSA-65, ML-DSA-87, ML-DSA-44-ES256, ML-DSA-65-ES256, ML-DSA-65-ES384, ML-DSA-87-ES384, ML-DSA-44-Ed25519)
 - **Calling APIs as the User**: `Config.withAccessToken()` calls the APIs with the user's own permissions
 - **User Management**: CRUD, lookup by email / phone / user ID, pagination, password check and change
 - **Organization & Application Management**: organizations, applications, groups, certificates, providers, LDAP

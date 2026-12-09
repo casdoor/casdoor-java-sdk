@@ -36,6 +36,7 @@ import org.casbin.casdoor.entity.McpIdentityClaims;
 import org.casbin.casdoor.entity.OAuthToken;
 import org.casbin.casdoor.entity.User;
 import org.casbin.casdoor.exception.AuthException;
+import org.casbin.casdoor.util.PqcSignatureUtils;
 import org.casbin.casdoor.util.QueryUtils;
 import org.casbin.casdoor.util.http.CasdoorResponse;
 import org.casbin.casdoor.util.http.HttpClient;
@@ -211,6 +212,16 @@ public class AuthService extends Service {
             parseJwt = SignedJWT.parse(token);
         } catch (ParseException e) {
             throw new AuthException("Cannot parse jwt token.", e);
+        }
+        // verify the ML-DSA and composite ML-DSA signatures, whose keys the JDK can't read
+        String algName = parseJwt.getHeader().getAlgorithm().getName();
+        if (PqcSignatureUtils.isPqcAlgorithm(algName)) {
+            byte[] signingInput = parseJwt.getSigningInput();
+            byte[] signature = parseJwt.getSignature().decode();
+            if (!PqcSignatureUtils.verify(algName, config.certificate, signingInput, signature)) {
+                throw new AuthException("Cannot verify signature.");
+            }
+            return parseJwt;
         }
         // verify the jwt public key
         try {
